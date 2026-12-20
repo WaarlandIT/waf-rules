@@ -15,5 +15,19 @@ else
   echo "== tests == none yet (no tests/test_*.py); see docs/stack.md"
 fi
 
+# The rule validator over the rules in this tree, if any.
+if [ -d rules ] && find rules -name '*.conf' -print -quit 2>/dev/null | grep -q .; then
+  echo "== validate rules =="
+  python3 -m agent validate
+fi
+
+# P19: every commit names its feature, or says why it needs none.
+echo "== commit hygiene =="
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  python3 scripts/check_commit_hygiene.py
+else
+  echo "== commit hygiene == skipped (not a git checkout)"
+fi
+
 echo
 echo "all gates green"

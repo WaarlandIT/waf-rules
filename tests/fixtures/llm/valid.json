@@ -1,0 +1,11 @@
+{
+  "cve": "CVE-2026-10001",
+  "rule": "SecRule ARGS_NAMES|ARGS \"(?i)(?:\\x27|\\x22|\\bunion\\b.*\\bselect\\b|;--|\\bor\\b\\s+\\d+\\s*=\\s*\\d+)\" \"id:1001001,phase:2,deny,status:403,log,msg:'CVE-2026-10001 SQL injection in ExampleCMS',severity:'CRITICAL',tag:'cve,CVE-2026-10001'\"",
+  "test": {
+    "cve": "CVE-2026-10001",
+    "payload": "q=1' OR '1'='1",
+    "expected_status": 403,
+    "benign_request": "q=hello",
+    "rationale": "Blocks the classic SQLi payload on the q parameter."
+  }
+}

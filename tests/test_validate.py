@@ -1,0 +1,119 @@
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from agent.validate import validate_tree
+from tests.support import load_json
+
+VALID_RULE = (
+    "SecRule ARGS_NAMES|ARGS \"(?i)union\\b.*\\bselect\" "
+    "\"id:1001001,phase:2,deny,status:403,log,msg:'CVE-2026-10001 SQL injection'\""
+)
+
+
+def make_tree(testcase=None, rule=VALID_RULE) -> Path:
+    root = Path(tempfile.mkdtemp(prefix="validate-"))
+    (root / "rules").mkdir()
+    (root / "tests").mkdir()
+    (root / "rules" / "CVE-2026-10001.conf").write_text(rule + "\n")
+    tc = testcase if testcase is not None else {
+        "cve": "CVE-2026-10001", "payload": "q=1' OR '1'='1", "expected_status": 403,
+        "benign_request": "q=hello", "rationale": "sqli",
+    }
+    (root / "tests" / "CVE-2026-10001.json").write_text(json.dumps(tc))
+    return root
+
+
+class TestValidate(unittest.TestCase):
+    def setUp(self):
+        self.roots = []
+
+    def tearDown(self):
+        for r in self.roots:
+            shutil.rmtree(r, ignore_errors=True)
+
+    def tree(self, **kw):
+        r = make_tree(**kw)
+        self.roots.append(r)
+        return r
+
+    def test_clean_tree_has_no_errors(self):
+        self.assertEqual(validate_tree(self.tree()), [])
+
+    def test_empty_tree_is_valid(self):
+        root = Path(tempfile.mkdtemp(prefix="validate-empty-"))
+        self.roots.append(root)
+        self.assertEqual(validate_tree(root), [])
+
+    def test_missing_testcase_is_an_error(self):
+        root = self.tree()
+        (root / "tests" / "CVE-2026-10001.json").unlink()
+        errors = validate_tree(root)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("CVE-2026-10001", errors[0])
+        self.assertIn("testcase", errors[0].lower())
+
+    def test_rule_must_start_with_secrule(self):
+        errors = validate_tree(self.tree(rule="# just a comment"))
+        self.assertTrue(any("SecRule" in e for e in errors), errors)
+
+    def test_unbalanced_quotes_are_an_error(self):
+        errors = validate_tree(self.tree(rule='SecRule ARGS "(?i)foo "id:1,deny"'))
+        self.assertTrue(errors)
+
+    def test_unbalanced_operator_quote_is_an_error(self):
+        rule = 'SecRule ARGS "(?i" "id:1001001,deny,status:403,msg:\'x\'"'
+        errors = validate_tree(self.tree(rule=rule))
+        self.assertTrue(errors)
+
+    def test_missing_action_id_is_an_error(self):
+        rule = 'SecRule ARGS "foo" "phase:2,deny,status:403,msg:\'x\'"'
+        errors = validate_tree(self.tree(rule=rule))
+        self.assertTrue(any("id:" in e for e in errors), errors)
+
+    def test_testcase_needs_payload_and_status(self):
+        tc = {"cve": "CVE-2026-10001", "expected_status": 403}
+        errors = validate_tree(self.tree(testcase=tc))
+        self.assertTrue(any("payload" in e for e in errors), errors)
+
+    def test_testcase_status_must_be_403_or_200(self):
+        tc = {"cve": "CVE-2026-10001", "payload": "x", "expected_status": 500}
+        errors = validate_tree(self.tree(testcase=tc))
+        self.assertTrue(any("expected_status" in e for e in errors), errors)
+
+    def test_testcase_must_parse_as_json(self):
+        root = self.tree()
+        (root / "tests" / "CVE-2026-10001.json").write_text("{not json")
+        self.assertTrue(validate_tree(root))
+
+    def test_validate_is_deterministic(self):
+        root = self.tree(rule="garbage")
+        first = validate_tree(root)
+        second = validate_tree(root)
+        self.assertEqual(first, second)
+
+    def test_injected_modsec_check_is_called_and_its_error_reported(self):
+        calls = []
+
+        def modsec_check(path):
+            calls.append(str(path))
+            return ["nginx: syntax error in " + Path(path).name]
+
+        root = self.tree()
+        errors = validate_tree(root, modsec_check=modsec_check)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(any("syntax error" in e for e in errors))
+
+    def test_fixture_rule_json_is_valid_when_written(self):
+        from agent.contract import write_rule
+
+        root = self.tree()
+        valid = load_json("tests/fixtures/llm/valid.json")
+        write_rule(root, "CVE-2026-10002", valid["rule"].replace("CVE-2026-10001", "CVE-2026-10002"), valid["test"])
+        self.assertEqual(validate_tree(root), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

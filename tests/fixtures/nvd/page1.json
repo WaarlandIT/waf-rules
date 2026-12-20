@@ -1,0 +1,61 @@
+{
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-10001",
+        "published": "2026-12-19T10:00:00.000",
+        "lastModified": "2026-12-19T10:00:00.000",
+        "descriptions": [
+          {"lang": "en", "value": "A SQL injection in ExampleCMS 4.2 via the ?q= parameter allows unauthenticated remote code execution."}
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {"cvssData": {"baseScore": 9.8, "baseSeverity": "CRITICAL"}}
+          ]
+        },
+        "weaknesses": [
+          {"description": [{"lang": "en", "value": "CWE-89"}]}
+        ],
+        "references": [
+          {"url": "https://example.com/advisory/CVE-2026-10001", "tags": ["Patch", "Vendor Advisory"]}
+        ]
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-10002",
+        "published": "2026-12-19T11:00:00.000",
+        "lastModified": "2026-12-19T11:00:00.000",
+        "descriptions": [
+          {"lang": "en", "value": "A local privilege escalation in ExampleOS kernel."}
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {"cvssData": {"baseScore": 7.8, "baseSeverity": "HIGH"}}
+          ]
+        },
+        "weaknesses": [
+          {"description": [{"lang": "en", "value": "CWE-269"}]}
+        ],
+        "references": []
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-10003",
+        "published": "2026-12-19T12:00:00.000",
+        "lastModified": "2026-12-19T12:00:00.000",
+        "descriptions": [
+          {"lang": "en", "value": "Cross-site scripting in ExampleBlog 1.0 via the comment field."}
+        ],
+        "metrics": {},
+        "weaknesses": [
+          {"description": [{"lang": "en", "value": "CWE-79"}]}
+        ],
+        "references": [
+          {"url": "https://example.com/notes/CVE-2026-10003", "tags": ["Technical Description"]}
+        ]
+      }
+    }
+  ]
+}

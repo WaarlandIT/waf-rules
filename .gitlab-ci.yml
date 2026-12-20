@@ -11,11 +11,24 @@ spec-check:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_COMMIT_BRANCH
 
-# Gate 2 — the suite. UNCOMMENT AND ADAPT in docs/stack.md, then make it required
-# under Settings -> Merge requests -> Merge checks -> Pipelines must succeed.
-#
-# test:
-#   stage: test
-#   image: python:3.12-slim
-#   script:
-#     - python3 -m unittest discover -s tests -v
+# Gate 2 — the suite. No network: NVD, the model and git are fixtures/temp dirs.
+tests:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python3 -m unittest discover -s tests -t . -v
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH
+
+# Gate 3 — the rule validator over the rules in the tree (FR-8).
+rules-validate:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python3 -m agent validate --path .
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH

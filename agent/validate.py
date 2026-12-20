@@ -1,0 +1,189 @@
+"""FR-7/FR-8: the deterministic validator. No model, no network.
+
+Contract checks (always) plus an optional ModSecurity syntax check when a
+checker is injected (the CLI passes one that runs `nginx -t` in the modsec
+image when docker is available). Same input -> same error list (NFR-5).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Callable
+
+SECRULE_RE = re.compile(r"^SecRule\s+\S+\s+\S+?\s+\"[A-Za-z].*\"\s*$")
+ID_RE = re.compile(r"(?:^|,)id:\d+")
+MSG_RE = re.compile(r"(?:^|,)msg:'[^']+'")
+STATUS_RE = re.compile(r"(?:^|,)status:(?:403|200)\b")
+
+
+def _balanced(rule: str, quotes: str = "", parens: bool = True) -> bool:
+    depth = 0
+    in_quote = False
+    quote_char = ""
+    i = 0
+    while i < len(rule):
+        ch = rule[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if not parens:
+            ch_is_paren = False
+        else:
+            ch_is_paren = ch in "()"
+        if in_quote:
+            if ch == quote_char:
+                in_quote = False
+        elif quotes and ch in quotes:
+            in_quote = True
+            quote_char = ch
+        elif ch_is_paren and ch == "(":
+            depth += 1
+        elif ch_is_paren and ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+        i += 1
+    return not in_quote and depth == 0
+
+
+def _check_rule_text(cve_id: str, text: str) -> list[str]:
+    errors: list[str] = []
+    lines = [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
+    if not lines:
+        return [f"rules/{cve_id}.conf: rule file has no SecRule line"]
+    for line in lines:
+        if not line.startswith("SecRule"):
+            errors.append(f"rules/{cve_id}.conf: every rule line must start with SecRule, got {line[:40]!r}")
+            continue
+        body = line[len("SecRule"):].strip()
+        # Walk the line token by token honouring backslash escapes: target,
+        # operator (in double quotes), action (in double quotes).
+        tokens = _tokens(body)
+        if len(tokens) != 3 or not (tokens[1].startswith('"') and tokens[1].endswith('"')
+                                    and tokens[2].startswith('"') and tokens[2].endswith('"')):
+            errors.append(f"rules/{cve_id}.conf: SecRule needs target, quoted operator and quoted action: {line[:80]!r}")
+            continue
+        operator = tokens[1][1:-1]
+        actions = tokens[2][1:-1]
+        if not ID_RE.search(actions):
+            errors.append(f"rules/{cve_id}.conf: SecRule action has no 'id:' (line starts {line[:30]!r})")
+        if not MSG_RE.search(actions):
+            errors.append(f"rules/{cve_id}.conf: SecRule action has no 'msg:' (line starts {line[:30]!r})")
+        if "deny" in actions and not STATUS_RE.search(actions):
+            errors.append(f"rules/{cve_id}.conf: deny action has no status:403 (or 200) in {cve_id}")
+        # A dangling backslash would escape the closing quote and run the regex
+        # into the action string; _balanced cannot see that across a quote pair.
+        # Double quotes inside the operator are ModSecurity-escaped (\"); only
+        # single quotes matter for balance there.
+        if (not _operator_quotes_ok(operator)
+                or not _operator_parens_ok(operator)
+                or (operator.endswith("\\") and not operator.endswith("\\\\"))
+                or not _balanced(actions)):
+            errors.append(f"rules/{cve_id}.conf: unbalanced quotes or parentheses in SecRule operator/action for {cve_id}")
+    return errors
+
+
+def _operator_parens_ok(operator: str) -> bool:
+    """Parens in the operator must balance; escaped or quoted parens do not count."""
+    depth = 0
+    in_string = False
+    i = 0
+    while i < len(operator):
+        ch = operator[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if in_string:
+            if ch == in_string:
+                in_string = False
+        elif ch == "'" :
+            in_string = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+        i += 1
+    return depth == 0
+
+
+def _operator_quotes_ok(operator: str) -> bool:
+    """Unescaped single quotes in the operator come in pairs; double quotes
+    inside it are ModSecurity-escaped and do not open a string."""
+    count = 0
+    i = 0
+    while i < len(operator):
+        if operator[i] == "\\":
+            i += 2
+            continue
+        if operator[i] == "'":
+            count += 1
+        i += 1
+    return count % 2 == 0
+
+
+def _tokens(text: str) -> list[str]:
+    """Split on unescaped whitespace, keeping quoted strings whole."""
+    tokens: list[str] = []
+    cur: list[str] = []
+    in_quote = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and i + 1 < len(text):
+            cur.append(ch)
+            cur.append(text[i + 1])
+            i += 2
+            continue
+        if ch == '"':
+            in_quote = not in_quote
+            cur.append(ch)
+        elif ch.isspace() and not in_quote:
+            if cur:
+                tokens.append("".join(cur))
+                cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    if cur:
+        tokens.append("".join(cur))
+    return tokens
+
+
+def _check_testcase(cve_id: str, path: Path) -> list[str]:
+    if not path.is_file():
+        return [f"tests/{cve_id}.json: missing testcase for {cve_id}"]
+    try:
+        tc = json.loads(path.read_text())
+    except ValueError as exc:
+        return [f"tests/{cve_id}.json: testcase is not valid JSON: {exc}"]
+    errors: list[str] = []
+    if not isinstance(tc, dict):
+        return [f"tests/{cve_id}.json: testcase must be a JSON object"]
+    if not tc.get("payload"):
+        errors.append(f"tests/{cve_id}.json: testcase has no 'payload'")
+    if tc.get("expected_status") not in (403, 200):
+        errors.append(f"tests/{cve_id}.json: expected_status must be 403 or 200 for {cve_id}")
+    if not tc.get("cve"):
+        errors.append(f"tests/{cve_id}.json: testcase has no 'cve'")
+    return errors
+
+
+def validate_tree(root: str | Path, modsec_check: Callable[[Path], list[str]] | None = None) -> list[str]:
+    """Return every error found in *root*; an empty list means the tree is valid."""
+    root = Path(root)
+    rules_dir = root / "rules"
+    if not rules_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for conf in sorted(rules_dir.glob("*.conf")):
+        cve_id = conf.stem
+        text = conf.read_text()
+        errors.extend(_check_rule_text(cve_id, text))
+        errors.extend(_check_testcase(cve_id, root / "tests" / f"{cve_id}.json"))
+        if modsec_check is not None:
+            errors.extend(modsec_check(conf))
+    return errors

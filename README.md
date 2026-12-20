@@ -17,17 +17,51 @@ tasks.md  ORDER  — test task above the code it verifies, requirement ids on ev
 | `.specs/constitution.md` | 23 principles (P1–P23), each with a one-line rule, a why, and a **Checkable** criterion, plus a Definition of Done |
 | `.specs/templates/` | the three document templates |
 | `.specs/README.md` | the day-to-day workflow for humans |
+| `.specs/features/001-rule-agent/` | spec, plan and tasks of the agent |
 | `AGENTS.md` | the short imperative rules an AI agent loads first |
+| `agent/` | the service: `cli` (entry), `nvd`, `filter`, `llm`, `contract`, `validate`, `publish`, `config` |
+| `tests/` | fixtures + the isolated suite (no network) |
 | `scripts/check_specs.py` | verifies structure, template idioms and FR traceability; no dependencies |
-| `.gitlab-ci.yml` | runs the spec check as a required job |
-| `docs/stack.md` | how to wire your stack's test runner into the same CI pipeline |
+| `scripts/check.sh` | all gates: spec check, tests, validator, commit hygiene |
+| `.gitlab-ci.yml` | spec check, tests and the rule validator |
 | `.env.example` | the keys to copy into a git-ignored `.env` |
+
+## How a run works
+
+1. **Collect** — one NVD API 2.0 query for the window since the last run
+   (`WINDOW_HOURS`, default 6). A CVE already in `rules/` or `skipped/` is
+   skipped: the repo is the state, there is no database.
+2. **Filter** — a CVE is only a candidate when its CWE is a web CWE and its
+   references/advisory mention a known workaround, exploit or PoC. The rest is
+   recorded in `skipped/<CVE>.json` with the reason.
+3. **Compose** — the model (OpenAI-compatible `/chat/completions`) writes a
+   `SecRule` line and a testcase: block payload with expected 403, benign
+   value with expected 200.
+4. **Validate** — deterministic: contract (SecRule, id, msg, status, matching
+   testcase) and, with `VALIDATE_WITH_MODSEC=1`, `nginx -t` in the modsec
+   image. A failure means no publish and a non-zero exit.
+5. **Publish** — one commit on `main` of the rules repo, pushed to `origin`.
+   The GitHub mirror is a separate step, not part of this agent.
+6. **Report** — one line on stderr: `run: seen=N skipped=N written=N failed=N`.
+
+```
+python -m agent run [--window-hours N] [--max-rules N] [--dry-run]
+python -m agent validate [--path DIR]
+```
 
 ## Getting started
 
-This project was bootstrapped from the SDD template. The requirements
-interview fills `.specs/features/001-*/spec.md` before any code is written:
-no plan, no implementation until that spec has no `[NEEDS CLARIFICATION]`.
+Copy `.env.example` to `.env`, set `LLM_URL`/`LLM_MODEL` and `REPO_PATH`,
+then run `python -m agent run --dry-run` before the first real run.
+
+A cron entry (every `INTERVAL_HOURS`, default 6) is the trigger; one run is
+one commit. Nothing is written when `--dry-run` is set.
+
+## Release note
+
+Each feature lands under its id in the commit subject, e.g.
+`feat(001-rule-agent): ...` (P19), and the rules commit itself is
+`feat(001-rule-agent): run rules CVE-..., ...`.
 
 
 ## Why the check exists
