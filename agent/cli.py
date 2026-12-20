@@ -59,6 +59,11 @@ def _modsec_checker(cfg: config_mod.Config):
     return check
 
 
+def row(errors: list[str]) -> str:
+    """One-line summary of validator errors for a skipped marker."""
+    return "; ".join(e.split(": ", 1)[-1][:120] for e in errors[:2])
+
+
 def run(args: argparse.Namespace) -> int:
     """One run. Returns the exit code: 0 success, 1 any failure."""
     try:
@@ -139,11 +144,17 @@ def run(args: argparse.Namespace) -> int:
             continue
         rule_errors = validate.validate_tree(work, modsec_check=modsec_check)
         if rule_errors:
+            # A rule that fails validation must not stay in the tree: it would
+            # block the next run's commit and ship a broken rule. Drop both
+            # files and record the CVE as skipped with the validator's reason.
             for e in rule_errors:
                 print(f"error: {e}", file=sys.stderr)
+            for path in contract.cve_paths(cve_id):
+                if path.is_file():
+                    path.unlink()
+            contract.write_skipped(work, cve_id, "validator-rejected: " + row(rule_errors), base_url)
             counts.failed += 1
             errors += 1
-            contract.cve_paths(cve_id)  # leave the files for inspection
             continue
         counts.written += 1
 
