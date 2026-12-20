@@ -1,0 +1,21 @@
+stages: [test]
+
+# Gate 1 — the documents. Stack-agnostic, no dependencies, runs on a bare python3.
+spec-check:
+  stage: test
+  image: python:3.12-slim
+  script:
+    - python3 scripts/check_specs.py
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH
+
+# Gate 2 — the suite. UNCOMMENT AND ADAPT in docs/stack.md, then make it required
+# under Settings -> Merge requests -> Merge checks -> Pipelines must succeed.
+#
+# test:
+#   stage: test
+#   image: python:3.12-slim
+#   script:
+#     - python3 -m unittest discover -s tests -v
