@@ -53,6 +53,20 @@ class TestLlm(unittest.TestCase):
         )
         self.assertIsNone(p)
 
+    def test_broken_answer_is_retried_once(self):
+        good = (REPO_ROOT / "tests/fixtures/llm/valid.json").read_text()
+        calls = []
+
+        def opener(u, t, h, b):
+            calls.append(1)
+            content = "{\"cve\": \"CVE-2026-10001\", \"rule\": \"SecRule AR" if len(calls) == 1 else good
+            return FakeResponse(200, chat_response(content))
+
+        cve = load_json("tests/fixtures/nvd/page1.json")["vulnerabilities"][0]["cve"]
+        p = propose_rule(cve, llm_url="http://llm:8080/v1", model="hermes", api_key="", timeout=10, opener=opener)
+        self.assertIsInstance(p, RuleProposal)
+        self.assertEqual(len(calls), 2)
+
     def test_unparseable_answer_raises(self):
         content = (REPO_ROOT / "tests/fixtures/llm/unparseable.json").read_text()
         with self.assertRaises(LlmError):

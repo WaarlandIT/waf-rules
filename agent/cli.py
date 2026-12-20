@@ -7,6 +7,7 @@ stderr with stable keys (P16); stdout stays empty for `run`.
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -80,12 +81,19 @@ def run(args: argparse.Namespace) -> int:
     query = nvd_mod.query_for_window(now, window_hours)
     base_url = args.nvd_base_url or nvd_mod.DEFAULT_BASE_URL
 
-    try:
-        cves = nvd_mod.fetch_window(query, cfg.nvd_api_key, base_url=base_url)
-    except nvd_mod.NvdError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        print(counts.line(), file=sys.stderr)
-        return 1
+    if getattr(args, "from_json", None):
+        try:
+            cves = json.loads(Path(args.from_json).read_text())
+        except (OSError, ValueError) as exc:
+            print(f"error: cannot read --from-json {args.from_json}: {exc}", file=sys.stderr)
+            return 1
+    else:
+        try:
+            cves = nvd_mod.fetch_window(query, cfg.nvd_api_key, base_url=base_url)
+        except nvd_mod.NvdError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            print(counts.line(), file=sys.stderr)
+            return 1
 
     errors: int = 0
     modsec_check = _modsec_checker(cfg)
@@ -184,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--path", default=None, help="work tree of the rules repo")
     p_run.add_argument("--nvd-base-url", default=None)
     p_run.add_argument("--dry-run", action="store_true")
+    p_run.add_argument("--from-json", default=None,
+                       help="read the CVE list from a JSON file instead of querying NVD")
     p_val = sub.add_parser("validate", help="validate the rules tree (%s)" % "contract + optional modsec")
     p_val.add_argument("--path", default=None)
     args = parser.parse_args(argv)

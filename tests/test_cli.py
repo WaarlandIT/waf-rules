@@ -54,7 +54,11 @@ class FakeServer:
                 content = outer.llm_content
                 if content == outer.llm_template:
                     user = json.dumps(request.get("messages", [{}])[-1].get("content", ""))
-                    cve_id = request["messages"][-1]["content"] and json.loads(request["messages"][-1]["content"]).get("id", "")
+                    cve_id = (request["messages"][-1]["content"] or "").split("\n\n")[0]
+                    try:
+                        cve_id = json.loads(cve_id).get("id", "")
+                    except ValueError:
+                        cve_id = ""
                     if cve_id:
                         content = content.replace("CVE-2026-10001", cve_id)
                 body = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
