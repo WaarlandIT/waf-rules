@@ -1,7 +1,8 @@
 # Feature: WAF rule agent — van NVD-CVE naar een gevalideerde ModSecurity-rule
 
-Status: **spec geschreven na requirements-interview (rondes 1-2); wacht op
-goedkeuring**. Geen plan of implementatie voordat dit document is goedgekeurd (P1).
+Status: **goedgekeurd** (requirements-interview rondes 1-2 + akkoord na de
+twee open punten: overgeslagen-marker in `skipped/`, bovengrens 25 rules per
+run).
 
 ## Summary
 
@@ -15,7 +16,7 @@ stroom gevalideerde rules zonder handwerk.
 
 ## Problem statement
 
-De WAF-spec (`hermes/modsec-waf`, FR-11/FR-12) gaat ervan uit dat er een aparte
+De WAF-spec (`hermes/modsec-waf`, eigen FR-nummering) gaat ervan uit dat er een aparte
 agent is die per CVE een `.conf` met testcase produceert in
 `github.com/WaarlandIT/waf-rules`, maar die agent bestaat nog niet. Zonder de
 agent is de rules-repo leeg en is de WAF afhankelijk van handwerk per CVE.
@@ -111,7 +112,7 @@ Als beheerder wil ik rules direct op `main` van de bron-repo (GitLab
 | FR-1 | De agent draait periodiek (cron/interval, standaard 6 uur) en is ook handmatig als eenmalige run te starten. | US-1 |
 | FR-2 | Elke run bevraagt NVD voor het venster sinds de laatste geslaagde run (standaard de afgelopen 6 uur). | US-1 |
 | FR-3 | De bron-repo is de state: een CVE die al als verwerkt (rule of overgeslagen) is vastgelegd, wordt overgeslagen zonder wijziging. | US-1 |
-| FR-4 | Een CVE wordt alleen rule als hij web-misbruikbaar is én de bronnen een bekende workaround/signature/PoC noemen; anders wordt hij als overgeslagen vastgelegd. | US-2 |
+| FR-4 | Een CVE wordt alleen rule als hij web-misbruikbaar is én de bronnen een bekende workaround/signature/PoC noemen; anders wordt hij als overgeslagen vastgelegd. Per run worden maximaal 25 rules geschreven; de rest wacht op de volgende cyclus. | US-2 |
 | FR-5 | Het model (Hermes, OpenAI-compatibel endpoint) schrijft per in aanmerking komende CVE de rule en de testcase. | US-3 |
 | FR-6 | Per CVE levert de agent op: een `.conf` in `rules/` en een testcase met minstens één payload en de verwachte 403/200. | US-4 |
 | FR-7 | De agent voert een deterministische validatie (contract + ModSecurity-syntaxis + aanwezigheid testcase) uit vóór publicatie; falen = niet pushen + run mislukt. | US-5 |
