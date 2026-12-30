@@ -77,11 +77,49 @@ def _check_rule_text(cve_id: str, text: str) -> list[str]:
         # into the action string; _balanced cannot see that across a quote pair.
         # Double quotes inside the operator are ModSecurity-escaped (\"); only
         # single quotes matter for balance there.
+        errors.extend(_modsec_syntax_checks(cve_id, tokens[0], operator))
         if (not _operator_quotes_ok(operator)
                 or not _operator_parens_ok(operator)
                 or (operator.endswith("\\") and not operator.endswith("\\\\"))
                 or not _balanced(actions)):
             errors.append(f"rules/{cve_id}.conf: unbalanced quotes or parentheses in SecRule operator/action for {cve_id}")
+    return errors
+
+
+TARGET_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _modsec_syntax_checks(cve_id: str, target: str, operator: str) -> list[str]:
+    """ModSecurity-level syntax rules that a plain balance check cannot see.
+
+    libmodsecurity parses the rule text itself and fails nginx -t (so the whole
+    ruleset is rejected) on any of these:
+      * a stray '%' inside the @rx pattern -- it starts a macro expansion
+        ('%{VAR}'), which breaks the action parser; write it as \x25 instead
+      * a target list with an empty selector ("REQUEST_COOKIES:|ARGS") --
+        ModSecurity reads the ':' as a new variable
+      * a target glued to a selector ("ARGS@api_page") -- no space before @
+    """
+    errors: list[str] = []
+    if "%" in operator:
+        errors.append(
+            f"rules/{cve_id}.conf: '%' in the SecRule operator is a ModSecurity "
+            f"macro prefix; write it as \\x25")
+    for part in target.split("|"):
+        if not part:
+            errors.append(f"rules/{cve_id}.conf: empty variable in target list {target!r}")
+            continue
+        name = part.lstrip("!")
+        if "@" in name:
+            errors.append(
+                f"rules/{cve_id}.conf: target {part!r} has '@' glued to a variable "
+                f"name; need a space before the operator")
+            name = name.split("@", 1)[0]
+        base = name.split(":", 1)[0]
+        if not TARGET_NAME_RE.match(base):
+            errors.append(f"rules/{cve_id}.conf: invalid target variable {part!r}")
+        elif ":" in name and not name.split(":", 1)[1].strip():
+            errors.append(f"rules/{cve_id}.conf: target {part!r} has an empty selector")
     return errors
 
 

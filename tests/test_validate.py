@@ -120,6 +120,30 @@ class TestValidate(unittest.TestCase):
         errors = validate_tree(root)
         self.assertTrue(any("1001001" in e and "unique" in e for e in errors), errors)
 
+    def test_percent_in_operator_is_an_error(self):
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10002.conf").write_text(
+            'SecRule ARGS "@rx %OS:[^%]*=%" '
+            '"id:1001002,phase:2,deny,status:403,log,msg:\'CVE-2026-10002 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10002.json").write_text(json.dumps({
+            "cve": "CVE-2026-10002", "payload": "q=%OS:x=1", "expected_status": 403,
+            "benign_request": "q=hello", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("macro prefix" in e for e in errors), errors)
+
+    def test_glued_selector_and_empty_selector_are_errors(self):
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10002.conf").write_text(
+            'SecRule ARGS@api_page "@rx evil" '
+            '"id:1001002,phase:2,deny,status:403,log,msg:\'CVE-2026-10002 x\'"\n')
+        (root / "tests" / "CVE-2026-10002.json").write_text(json.dumps({
+            "cve": "CVE-2026-10002", "payload": "q=evil", "expected_status": 403,
+            "benign_request": "q=hello", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("glued" in e for e in errors), errors)
+
     def test_fixture_rule_json_is_valid_when_written(self):
         from agent.contract import write_rule
 
