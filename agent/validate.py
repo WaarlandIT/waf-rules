@@ -172,9 +172,9 @@ def _uri_false_positive(cve_id: str, target: str, operator: str) -> list[str]:
         return [f"rules/{cve_id}.conf: a bare quote/backtick character class on "
                 f"the raw URI blocks every quoted query value or JSON body; "
                 f"scope the rule to the vulnerable parameter (ARGS)"]
-    if raw_uri and re.search(r"\\\.\([a-z0-9|]+(?:\\\.\w+)?\)\$", operator):
-        m = re.search(r"\\\.\(([a-z0-9|]+(?:\\\.\w+)?)\)\$", operator)
-        exts = set((m.group(1) if m else "").split("|"))
+    m = re.search(r"\\\.\((\?:)?([a-z0-9|]+)\)\$", operator)
+    if raw_uri and m:
+        exts = set(m.group(2).split("|"))
         # Blocking server-executable or backup extensions is a normal hardening
         # measure; blocking content/service types breaks ordinary URLs.
         content = {"html", "htm", "html5", "xml", "xml5", "json", "js", "css",
@@ -215,6 +215,10 @@ ORDINARY_VALUES: tuple[tuple[str, str], ...] = (
     ("REQUEST_FILENAME", "/index.php"),
     ("ARGS", "hello world"),
     ("ARGS", '{"fileName":"test.txt"}'),
+    # A search query with an apostrophe; the ARGS variable is decoded (not raw).
+    ("ARGS", "O'Reilly"),
+    # A JSON content field whose text happens to contain apostrophes/quotes.
+    ("ARGS", "Who's more likely to know the answer? Coders are \"mathy\" people."),
     ("REQUEST_HEADERS", '"Not:A-Brand";v="8", "Chromium";v="156"'),
     ("REQUEST_HEADERS", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"),
     ("REQUEST_HEADERS",

@@ -184,13 +184,27 @@ class TestValidate(unittest.TestCase):
         self.assertTrue(any("quote/backtick" in e for e in errors), errors)
 
     def test_content_extension_deny_list_on_uri_is_an_error(self):
-        # FR-13: \.(xml|json)$ rejects sitemaps, feeds and API docs.
+        # FR-13: \\.(xml|json)$ rejects sitemaps, feeds and API docs.
+        # Also the non-capturing \\.(?:svg|xml)$ form must be caught.
         root = self.tree()
         (root / "rules" / "CVE-2026-10004.conf").write_text(
-            'SecRule REQUEST_URI "@rx \\.(xml|json)$" '
+            'SecRule REQUEST_URI "@rx \\\\.(xml|json)$" '
             '"id:1001004,phase:2,deny,status:403,log,msg:\'CVE-2026-10004 x\',severity:CRITICAL"\n')
         (root / "tests" / "CVE-2026-10004.json").write_text(json.dumps({
             "cve": "CVE-2026-10004", "payload": "/a.xml", "expected_status": 403,
+            "benign_request": "/index.php", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("extension deny-list" in e for e in errors), errors)
+
+    def test_non_capturing_extension_deny_list_on_uri_is_an_error(self):
+        # FR-13: the (?:...) form slipped past the guard before (CVE-2018-25157).
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10007.conf").write_text(
+            'SecRule REQUEST_FILENAME "@rx \\\\.(?:svg|xml)$" '
+            '"id:1001007,phase:2,deny,status:403,log,msg:\'CVE-2026-10007 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10007.json").write_text(json.dumps({
+            "cve": "CVE-2026-10007", "payload": "/sitemap.xml", "expected_status": 403,
             "benign_request": "/index.php", "rationale": "x",
         }))
         errors = validate_tree(root)

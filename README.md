@@ -38,8 +38,18 @@ tasks.md  ORDER  — test task above the code it verifies, requirement ids on ev
    `SecRule` line and a testcase: block payload with expected 403, benign
    value with expected 200.
 4. **Validate** — deterministic: contract (SecRule, id, msg, status, matching
-   testcase) and, with `VALIDATE_WITH_MODSEC=1`, `nginx -t` in the modsec
-   image. A failure means no publish and a non-zero exit.
+   testcase), the syntax and scope checks (FR-12/FR-13: no raw
+   `REQUEST_HEADERS` or raw-URI quote/extension-deny patterns), and the
+   runtime gate (FR-14): every `@rx` is compiled and must not match ordinary
+   traffic — sitemap.xml, robots.txt, a plain page, a quoted query, a JSON
+   field, a browser user-agent or the sec-ch-ua header. With
+   `VALIDATE_WITH_MODSEC=1` also `nginx -t` in the modsec image. A failure
+   means no publish and a non-zero exit.
+
+   **A rule may never 403 a normal visitor.** That is the boundary between a
+   WAF rule and an outage: the 2025-13793 and CVE-2018-8415 rules scanned raw
+   headers/URI with quote ladders and extension deny-lists and turned every
+   page into 403 until FR-12..FR-14 were added.
 5. **Publish** — one commit on `main` of the rules repo, pushed to `origin`.
    The GitHub mirror is a separate step, not part of this agent.
 6. **Report** — one line on stderr: `run: seen=N skipped=N written=N failed=N`.
