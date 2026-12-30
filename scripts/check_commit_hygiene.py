@@ -57,6 +57,9 @@ def main(argv: list[str]) -> int:
     for entry in entries:
         sha, body = entry.split("\x00", 1)
         subject = body.strip().splitlines()[0] if body.strip() else ""
+        # A merge commit carries no change of its own; its parents are checked.
+        if subject.startswith("Merge "):
+            continue
         if FEATURE_ID_RE.match(subject) or SKIP_RE.search(body):
             continue
         bad.append((sha, subject))
