@@ -57,10 +57,22 @@ def rule_id_for(cve_id: str) -> str:
 
 
 def _set_rule_id(rule: str, rule_id: str) -> str:
-    """Replace the id:NNN action in a single-line SecRule, or append one."""
-    if re.search(r"(?:^|,)id:\d+", rule):
-        return re.sub(r"(?<![A-Za-z0-9_])id:\d+", f"id:{rule_id}", rule, count=1)
-    return rule
+    """Replace the id:NNN action in a SecRule's action list, or raise.
+
+    The id lives in the quoted action list; matching it anywhere in the line
+    would also hit the regex or the msg text (a quote before id: is common),
+    so anchor on the action list itself.
+    """
+    m = re.search(r'"[^"]*"\s*$', rule)
+    if not m:
+        raise ValueError("rule has no quoted action list")
+    actions = m.group(0)
+    if not re.search(r"(?:^|[\"'\s,])id:\d+", actions):
+        raise ValueError("rule has no id action")
+    fixed = re.sub(r"(?:(?<=^)|(?<=[\"',]))id:\d+", f"id:{rule_id}", actions, count=1)
+    if fixed == actions:
+        raise ValueError("rule has an id action that cannot be rewritten")
+    return rule[:m.start()] + fixed
 
 
 def write_rule(root: str | Path, cve_id: str, rule: str, test: dict) -> None:

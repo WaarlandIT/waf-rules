@@ -101,6 +101,7 @@ def run(args: argparse.Namespace) -> int:
             return 1
 
     errors: int = 0
+    new_ids: list[str] = []
     modsec_check = _modsec_checker(cfg)
     for cve in cves:
         counts.seen += 1
@@ -142,7 +143,10 @@ def run(args: argparse.Namespace) -> int:
             counts.failed += 1
             errors += 1
             continue
-        rule_errors = validate.validate_tree(work, modsec_check=modsec_check)
+        # Validate only the rule we just wrote. validate_tree() checks the
+        # whole tree, so a pre-existing rule from an earlier run would reject
+        # every new proposal (and the model's rule would be thrown away).
+        rule_errors = validate.validate_rule(work, cve_id, modsec_check=modsec_check)
         if rule_errors:
             # A rule that fails validation must not stay in the tree: it would
             # block the next run's commit and ship a broken rule. Drop both
@@ -159,11 +163,9 @@ def run(args: argparse.Namespace) -> int:
             errors += 1
             continue
         counts.written += 1
+        new_ids.append(cve_id)
 
     if not args.dry_run:
-        new_ids = []
-        for p in sorted((work / "rules").glob("*.conf")) if (work / "rules").is_dir() else []:
-            new_ids.append(p.stem)
         msg = f"feat(001-rule-agent): run rules {', '.join(new_ids) or 'skipped markers'}"
         try:
             publish.commit_and_push(work, msg, name=cfg.repo_commit_name, email=cfg.repo_commit_email)

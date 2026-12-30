@@ -225,6 +225,41 @@ def _check_testcase(cve_id: str, path: Path) -> list[str]:
     return errors
 
 
+def validate_rule(root: str | Path, cve_id: str,
+                  modsec_check: Callable[[Path], list[str]] | None = None) -> list[str]:
+    """Validate one CVE's rule + testcase in *root* (not the whole tree).
+
+    Used after writing a proposal: checking the whole tree would let a rule
+    written by an earlier run reject every new proposal.
+    """
+    root = Path(root)
+    conf = root / "rules" / f"{cve_id}.conf"
+    errors: list[str] = []
+    if conf.is_file():
+        text = conf.read_text()
+        errors.extend(_check_rule_text(cve_id, text))
+        for rule_id in _rule_ids(text):
+            other = _id_owner(root, cve_id, rule_id)
+            if other:
+                errors.append(
+                    f"rules/{cve_id}.conf: rule id {rule_id} is already used by "
+                    f"rules/{other}.conf (ids must be unique)")
+        if modsec_check is not None:
+            errors.extend(modsec_check(conf))
+    errors.extend(_check_testcase(cve_id, root / "tests" / f"{cve_id}.json"))
+    return errors
+
+
+def _id_owner(root: Path, cve_id: str, rule_id: str) -> str:
+    """Stem of another rule file that already uses *rule_id*, or ''."""
+    for conf in sorted((root / "rules").glob("*.conf")):
+        if conf.stem == cve_id:
+            continue
+        if rule_id in _rule_ids(conf.read_text()):
+            return conf.stem
+    return ""
+
+
 def validate_tree(root: str | Path, modsec_check: Callable[[Path], list[str]] | None = None) -> list[str]:
     """Return every error found in *root*; an empty list means the tree is valid."""
     root = Path(root)

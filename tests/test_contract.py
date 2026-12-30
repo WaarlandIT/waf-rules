@@ -41,6 +41,23 @@ class TestContract(unittest.TestCase):
         write_rule(self.root, "CVE-2026-10001", self.valid["rule"], self.valid["test"])
         self.assertEqual(before, (self.root / "rules/CVE-2026-10001.conf").read_text())
 
+    def test_rule_id_is_replaced_when_it_is_the_first_action(self):
+        # A quote directly before id: is not a word boundary; the replacement
+        # must still happen or the model's shared id survives and ModSecurity
+        # refuses the whole ruleset.
+        rule = ('SecRule ARGS "@rx x" '
+                '"id:9001801,phase:2,deny,status:403,log,'
+                'msg:\'CVE-2026-10001 x\',severity:CRITICAL"')
+        write_rule(self.root, "CVE-2026-10001", rule, self.valid["test"])
+        conf = (self.root / "rules/CVE-2026-10001.conf").read_text()
+        self.assertIn("id:91610001", conf)
+        self.assertNotIn("9001801", conf)
+
+    def test_rule_without_id_action_is_rejected(self):
+        rule = 'SecRule ARGS "@rx x" "phase:2,msg:\'CVE-2026-10001 x\'"'
+        with self.assertRaises(ValueError):
+            write_rule(self.root, "CVE-2026-10001", rule, self.valid["test"])
+
     def test_write_skipped_and_read_back(self):
         write_skipped(self.root, "CVE-2026-10002", "no-web-cwe", "CVE-2026-10002")
         s = read_skipped(self.root, "CVE-2026-10002")
