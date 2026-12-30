@@ -144,6 +144,32 @@ class TestValidate(unittest.TestCase):
         errors = validate_tree(root)
         self.assertTrue(any("glued" in e for e in errors), errors)
 
+    def test_raw_request_headers_target_with_quote_ladder_is_an_error(self):
+        # FR-12: the 2025-13793 rule scanned raw REQUEST_HEADERS with \x22.*\x22.*\x22,
+        # which matches every browser's sec-ch-ua header -> 403 for all visitors.
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10002.conf").write_text(
+            'SecRule ARGS|REQUEST_HEADERS "@rx (?:\\x22.*\\x22.*\\x22)" '
+            '"id:1001002,phase:2,deny,status:403,log,msg:\'CVE-2026-10002 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10002.json").write_text(json.dumps({
+            "cve": "CVE-2026-10002", "payload": "q=a\"b\"c\"d", "expected_status": 403,
+            "benign_request": "q=hello", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("REQUEST_HEADERS" in e and "browser" in e for e in errors), errors)
+
+    def test_named_request_header_target_is_allowed(self):
+        # Scanning a specific header (REQUEST_HEADERS:X-... ) stays allowed.
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10002.conf").write_text(
+            'SecRule REQUEST_HEADERS:X-NH-SIGNATURE "@rx (?:\\x22.*<.*>.*\\x22)" '
+            '"id:1001002,phase:2,deny,status:403,log,msg:\'CVE-2026-10002 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10002.json").write_text(json.dumps({
+            "cve": "CVE-2026-10002", "payload": "sig=\"<x>\"", "expected_status": 403,
+            "benign_request": "sig=abc", "rationale": "x",
+        }))
+        self.assertEqual(validate_tree(root), [])
+
     def test_fixture_rule_json_is_valid_when_written(self):
         from agent.contract import write_rule
 

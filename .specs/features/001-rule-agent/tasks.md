@@ -39,6 +39,8 @@ Tick `[x]` only when the test ran and passed.
 - [x] T021 Run `./scripts/check.sh` twice with the network down (NFR-3, P7)
 - [x] T022 Confirm each acceptance criterion in spec.md has a passing test (P12, NFR-6 n/a — geen UI)
 - [x] T023 Update README (how to run, cron, contract) en de release-note regel
+- [x] T024 [P] Write `tests/test_validate.py` cases for FR-12: raw REQUEST_HEADERS met quote-ladder -> fout; benoemde header -> ok
+- [x] T025 [P] Implement the FR-12 guard in `agent/validate.py` and repair the two existing rules (CVE-2025-13793, CVE-2026-95856)
 
 ## Done checklist
 

@@ -37,6 +37,11 @@ De agent is een kleine Python-service met dezelfde lagen als cve-agent
   nginx -t` niet in de unit-tests (die draaien zonder docker); in de agent-run
   is een `docker`-check optioneel (config `VALIDATE_WITH_MODSEC=1`) en in CI
   draait hij in de job met de image. Fout = niet pushen (FR-7).
+- False-positive-guard (FR-12): de validator weigert een rule die het ruwe
+  `REQUEST_HEADERS` scant met een quote/bracket-ladderpatroon (`\x22.*\x22.*\x22`,
+  `.*\x22`, `<.*>`): dat matcht elke browser-header (sec-ch-ua) en blokkeert de
+  hele site met 403. Scope de rule op de kwetsbare parameter (ARGS) of op een
+  benoemde header (`REQUEST_HEADERS:X-...`).
 - Publicatie (FR-9): `git add`, `git commit` met één commit per run,
   `git push origin main` via de HTTPS-token uit de omgeving. Geen commit als
   er geen geldige rule is.
@@ -169,6 +174,7 @@ Fill in while planning (P18).
 | FR-9 | integration | `tests/test_publish.py` | één commit voor N rules; 0 rules -> geen commit |
 | FR-10 | review | — | geen GitHub-push in de code (grep); aparte stap |
 | FR-11 | integration | `tests/test_cli.py` | fout -> exit 1 + `failed=N`; succes -> exit 0 |
+| FR-12 | unit | `tests/test_validate.py` | raw `REQUEST_HEADERS` met quote/bracket-ladder -> fout; benoemde header (REQUEST_HEADERS:X-) -> toegestaan |
 | NFR-1 | integration | `tests/test_nvd.py`, `tests/test_llm.py` | fout -> non-zero + melding |
 | NFR-2 | review | — | `grep` op secrets in CI; `.env` ignored |
 | NFR-3 | integration | `./scripts/check.sh` | twee keer groen zonder netwerk |

@@ -105,6 +105,7 @@ def _modsec_syntax_checks(cve_id: str, target: str, operator: str) -> list[str]:
         errors.append(
             f"rules/{cve_id}.conf: '%' in the SecRule operator is a ModSecurity "
             f"macro prefix; write it as \\x25")
+    errors.extend(_raw_header_false_positive(cve_id, target, operator))
     for part in target.split("|"):
         if not part:
             errors.append(f"rules/{cve_id}.conf: empty variable in target list {target!r}")
@@ -121,6 +122,36 @@ def _modsec_syntax_checks(cve_id: str, target: str, operator: str) -> list[str]:
         elif ":" in name and not name.split(":", 1)[1].strip():
             errors.append(f"rules/{cve_id}.conf: target {part!r} has an empty selector")
     return errors
+
+
+def _raw_header_false_positive(cve_id: str, target: str, operator: str) -> list[str]:
+    """FR-12: a rule that scans raw REQUEST_HEADERS with a pattern matching
+    quotes, angle brackets or generic punctuation blocks every ordinary browser
+    (sec-ch-ua: "Not:A-Brand";v="8", ...) and turns the whole site into 403.
+
+    A specific header selector (REQUEST_HEADERS:User-Agent, :X-NH-SIGNATURE)
+    is fine; the bare REQUEST_HEADERS variable is not, when the pattern contains
+    a quote/bracket ladder. Refuse those and point at the selector instead.
+    """
+    parts = [p.lstrip("!") for p in target.split("|")]
+    if "REQUEST_HEADERS" not in parts:
+        return []
+    ladders = (
+        r"\\x22\.\*\\x22\.\*\\x22",
+        r"\\x27\.\*\\x27\.\*\\x27",
+        r"\\x22\.\*<",
+        r"<\.\*>",
+        r"\.\*\\x22",
+        r"\.\*\\x27",
+    )
+    for lad in ladders:
+        if re.search(lad, operator):
+            return [
+                f"rules/{cve_id}.conf: raw REQUEST_HEADERS with a quote/bracket "
+                f"ladder pattern blocks every ordinary browser header (sec-ch-ua); "
+                f"scope the rule to the vulnerable parameter or a named header "
+                f"(REQUEST_HEADERS:X-...)"]
+    return []
 
 
 def _operator_parens_ok(operator: str) -> bool:

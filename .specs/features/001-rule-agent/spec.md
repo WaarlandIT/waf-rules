@@ -120,6 +120,7 @@ Als beheerder wil ik rules direct op `main` van de bron-repo (GitLab
 | FR-9 | De agent committ alle geldige rules van een run in één commit op `main` van GitLab `hermes/waf-rules`; zonder geldige rule geen commit. | US-6 |
 | FR-10 | De GitHub-spiegel (`github.com/WaarlandIT/waf-rules`) is een aparte stap, geen onderdeel van deze agent. | US-6 |
 | FR-11 | Elke run rapporteert op één regel de tellingen (CVE's gezien, overgeslagen, geschreven, mislukt) en een non-zero exit bij falen (P13). | US-1, US-3 |
+| FR-12 | De validator weigert een rule die ruwe `REQUEST_HEADERS` scant met een patroon dat ook op gewone browser-headers matcht (quotes/`<`/`>`-algemeenheden), zodat een rule nooit alle normale bezoekers met 403 blokkeert. | US-5 |
 
 ## Non-functional requirements
 
