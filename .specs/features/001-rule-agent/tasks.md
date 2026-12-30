@@ -53,3 +53,5 @@ Tick `[x]` only when the test ran and passed.
 - [x] T027 [P] Implement the FR-13 guard in `agent/validate.py` and drop the 17 rules that matched these shapes
 - [x] T028 [P] Write `tests/test_validate.py` cases for FR-14: rule die op gewone traffic matcht -> fout
 - [x] T029 [P] Implement the FR-14 runtime gate and drop the 9 rules it flags
+- [x] T030 [P] Write `tests/test_validate.py` case for FR-13 in de `\\.(?:...)$`-vorm en breid ORDINARY_VALUES uit met `O'Reilly` en een JSON-veld met quotes
+- [x] T031 [P] Verwijder de 7 regels die de uitgebreide FR-13/FR-14 gate aantoont (CVE-2018-25157, -2019-25260, -2026-114862, -151964, -18407, -77603, -88868)
