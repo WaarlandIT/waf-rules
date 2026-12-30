@@ -149,7 +149,9 @@ def run(args: argparse.Namespace) -> int:
             # files and record the CVE as skipped with the validator's reason.
             for e in rule_errors:
                 print(f"error: {e}", file=sys.stderr)
-            for path in contract.cve_paths(cve_id):
+            paths = contract.cve_paths(cve_id)
+            for rel in (paths.rule, paths.test):
+                path = work / rel
                 if path.is_file():
                     path.unlink()
             contract.write_skipped(work, cve_id, "validator-rejected: " + row(rule_errors), base_url)

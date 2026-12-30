@@ -145,6 +145,20 @@ class TestCli(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("failed=1", r.stderr)
 
+    def test_validator_rejection_removes_files_and_records_skipped(self):
+        # A rule that fails validation (here: a '%' in the @rx, which
+        # ModSecurity reads as a macro) must not stay in the tree.
+        bad = json.loads(json.dumps(LLM_VALID))
+        bad["rule"] = bad["rule"].replace('"(?i)', '"(?i)(?:x|%)', 1)
+        s = FakeServer(llm_content=json.dumps(bad))
+        r = self.run_cli(s)
+        self.assertNotEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((Path(self.work) / "rules" / "CVE-2026-10001.conf").exists())
+        self.assertFalse((Path(self.work) / "tests" / "CVE-2026-10001.json").exists())
+        skipped = list((Path(self.work) / "skipped").glob("CVE-2026-10001.json"))
+        self.assertEqual(len(skipped), 1, r.stderr)
+        self.assertIn("validator-rejected", skipped[0].read_text())
+
     def test_dry_run_writes_nothing(self):
         s = FakeServer()
         r = self.run_cli(s, ["--dry-run"])
