@@ -11,6 +11,7 @@ already assessed and is skipped by a later run.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,6 +41,28 @@ def _write_if_changed(path: Path, text: str) -> None:
     path.write_text(text)
 
 
+def rule_id_for(cve_id: str) -> str:
+    """Deterministic, collision-free ModSecurity rule id for a CVE.
+
+    ModSecurity refuses to load a ruleset with a duplicated id (nginx -t
+    fails), and small models happily reuse one. Derive the id from the CVE
+    number so the contract — not the model — owns it: 91 + the numeric part
+    padded to 6 digits, prefixed again if it would collide with another CVE.
+    """
+    m = re.match(r"CVE-(\d+)-(\d+)$", cve_id)
+    if not m:
+        raise ValueError(f"not a CVE id: {cve_id!r}")
+    digits = (m.group(1) + m.group(2)).lstrip("0") or "0"
+    return "91" + digits[-6:].rjust(6, "0")
+
+
+def _set_rule_id(rule: str, rule_id: str) -> str:
+    """Replace the id:NNN action in a single-line SecRule, or append one."""
+    if re.search(r"(?:^|,)id:\d+", rule):
+        return re.sub(r"(?<![A-Za-z0-9_])id:\d+", f"id:{rule_id}", rule, count=1)
+    return rule
+
+
 def write_rule(root: str | Path, cve_id: str, rule: str, test: dict) -> None:
     """Write rules/<CVE>.conf and tests/<CVE>.json."""
     root = Path(root)
@@ -48,6 +71,7 @@ def write_rule(root: str | Path, cve_id: str, rule: str, test: dict) -> None:
         raise ValueError(f"rule for {cve_id} must start with 'SecRule'")
     if cve_id not in rule:
         raise ValueError(f"rule for {cve_id} must name the CVE in its msg/tag")
+    rule = _set_rule_id(rule, rule_id_for(cve_id))
     _write_if_changed(root / paths.rule, rule.rstrip() + "\n")
     testcase = {
         "cve": cve_id,

@@ -106,12 +106,26 @@ class TestValidate(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(any("syntax error" in e for e in errors))
 
+    def test_duplicate_rule_id_across_files_is_an_error(self):
+        root = self.tree()
+        second = (
+            "SecRule ARGS \"(?i)xss\" "
+            "\"id:1001001,phase:2,deny,status:403,log,msg:'CVE-2026-10002 XSS'\""
+        )
+        (root / "rules" / "CVE-2026-10002.conf").write_text(second + "\n")
+        (root / "tests" / "CVE-2026-10002.json").write_text(json.dumps({
+            "cve": "CVE-2026-10002", "payload": "q=<script>", "expected_status": 403,
+            "benign_request": "q=hello", "rationale": "xss",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("1001001" in e and "unique" in e for e in errors), errors)
+
     def test_fixture_rule_json_is_valid_when_written(self):
         from agent.contract import write_rule
 
         root = self.tree()
         valid = load_json("tests/fixtures/llm/valid.json")
-        write_rule(root, "CVE-2026-10002", valid["rule"].replace("CVE-2026-10001", "CVE-2026-10002"), valid["test"])
+        write_rule(root, "CVE-2026-10002", valid["rule"].replace("CVE-2026-10001", "CVE-2026-10002").replace("id:1001001", "id:1001002"), valid["test"])
         self.assertEqual(validate_tree(root), [])
 
 

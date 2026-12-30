@@ -153,6 +153,21 @@ def _tokens(text: str) -> list[str]:
     return tokens
 
 
+def _rule_ids(text: str) -> list[str]:
+    """Every SecRule id in a rule file, read from the quoted action string."""
+    ids: list[str] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("SecRule"):
+            continue
+        tokens = _tokens(line[len("SecRule"):].strip())
+        if len(tokens) != 3:
+            continue
+        actions = tokens[2][1:-1] if tokens[2].startswith('"') and tokens[2].endswith('"') else tokens[2]
+        ids.extend(re.findall(r"(?:^|,)id:(\d+)", actions))
+    return ids
+
+
 def _check_testcase(cve_id: str, path: Path) -> list[str]:
     if not path.is_file():
         return [f"tests/{cve_id}.json: missing testcase for {cve_id}"]
@@ -179,10 +194,20 @@ def validate_tree(root: str | Path, modsec_check: Callable[[Path], list[str]] | 
     if not rules_dir.is_dir():
         return []
     errors: list[str] = []
+    seen_ids: dict[str, str] = {}
     for conf in sorted(rules_dir.glob("*.conf")):
         cve_id = conf.stem
         text = conf.read_text()
         errors.extend(_check_rule_text(cve_id, text))
+        # ModSecurity aborts nginx -t on a duplicated rule id across the whole
+        # ruleset, so a tree where two CVE files reuse one id can never load.
+        for rule_id in _rule_ids(text):
+            if rule_id in seen_ids and seen_ids[rule_id] != cve_id:
+                errors.append(
+                    f"rules/{cve_id}.conf: rule id {rule_id} is already used by "
+                    f"rules/{seen_ids[rule_id]}.conf (ids must be unique)")
+            else:
+                seen_ids[rule_id] = cve_id
         errors.extend(_check_testcase(cve_id, root / "tests" / f"{cve_id}.json"))
         if modsec_check is not None:
             errors.extend(modsec_check(conf))
