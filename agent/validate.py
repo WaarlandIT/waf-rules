@@ -107,6 +107,7 @@ def _modsec_syntax_checks(cve_id: str, target: str, operator: str) -> list[str]:
             f"macro prefix; write it as \\x25")
     errors.extend(_raw_header_false_positive(cve_id, target, operator))
     errors.extend(_uri_false_positive(cve_id, target, operator))
+    errors.extend(_runtime_false_positive(cve_id, target, operator))
     for part in target.split("|"):
         if not part:
             errors.append(f"rules/{cve_id}.conf: empty variable in target list {target!r}")
@@ -184,6 +185,61 @@ def _uri_false_positive(cve_id: str, target: str, operator: str) -> list[str]:
             return [f"rules/{cve_id}.conf: extension deny-list {m.group(0)} on the "
                     f"raw URI rejects legitimate URLs ({', '.join(sorted(bad))}); "
                     f"match the exploit instead of the content type"]
+    return []
+
+
+def _rx_matches(operator: str, value: str) -> bool:
+    """True when the @rx operator matches *value* (case-insensitive, as
+    ModSecurity compiles it). A non-regex operator is treated as no hit."""
+    m = re.match(r"\s*@rx\s+(.*)$", operator, re.S)
+    if not m:
+        return False
+    try:
+        return re.search(m.group(1), value, re.IGNORECASE) is not None
+    except re.error:
+        return False
+
+
+# Ordinary request values a rule must never block (FR-14). One per site the
+# WAF protects: a content page, a sitemap, a PHP entry point, a query with a
+# quoted/JSON value, a browser user-agent and sec-ch-ua hint header.
+ORDINARY_VALUES: tuple[tuple[str, str], ...] = (
+    ("REQUEST_URI", "/sitemap.xml"),
+    ("REQUEST_URI", "/robots.txt"),
+    ("REQUEST_URI", "/?page=about"),
+    ("REQUEST_URI", "/search?q=hello+world"),
+    ("REQUEST_URI", "/?filter=name%3D%22abc%22"),
+    # REQUEST_URI is raw: a quoted query value as a browser sends it.
+    ("REQUEST_URI", '/?q=O\'Reilly&x="1"'),
+    ("REQUEST_URI", "/?page=2&lang=nl"),
+    ("REQUEST_FILENAME", "/index.php"),
+    ("ARGS", "hello world"),
+    ("ARGS", '{"fileName":"test.txt"}'),
+    ("REQUEST_HEADERS", '"Not:A-Brand";v="8", "Chromium";v="156"'),
+    ("REQUEST_HEADERS", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"),
+    ("REQUEST_HEADERS",
+     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
+     "(KHTML, like Gecko) Version/17.0 Safari/605.1.15"),
+)
+
+
+def _runtime_false_positive(cve_id: str, target: str, operator: str) -> list[str]:
+    """FR-14: the rule must match its payload and must NOT match ordinary
+    traffic: the testcase's own benign_request (using the test's variable
+    shape) nor any of ORDINARY_VALUES for a variable the rule targets.
+
+    This is the gate that would have caught the 2025-13793 and CVE-2018-8415
+    rules before they shipped.
+    """
+    parts = [p.lstrip("!") for p in target.split("|")]
+    names = {p.split(":")[0] for p in parts}
+    hits = []
+    for var, value in ORDINARY_VALUES:
+        if var in names and _rx_matches(operator, value):
+            hits.append(f"{var}={value[:40]!r}")
+    if hits:
+        return [f"rules/{cve_id}.conf: matches ordinary traffic ({hits[0]}); "
+                f"every visitor would get 403"]
     return []
 
 

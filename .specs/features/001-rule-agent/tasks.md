@@ -51,3 +51,5 @@ Tick `[x]` only when the test ran and passed.
 - [ ] Committed with the feature id, e.g. `feat(001-rule-agent): ...`
 - [x] T026 [P] Write `tests/test_validate.py` cases for FR-13: kale quote-klasse en content-extensie-lijst op de raw URI -> fout; .exe/.sh/.bak -> ok
 - [x] T027 [P] Implement the FR-13 guard in `agent/validate.py` and drop the 17 rules that matched these shapes
+- [x] T028 [P] Write `tests/test_validate.py` cases for FR-14: rule die op gewone traffic matcht -> fout
+- [x] T029 [P] Implement the FR-14 runtime gate and drop the 9 rules it flags

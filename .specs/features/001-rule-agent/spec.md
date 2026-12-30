@@ -122,6 +122,7 @@ Als beheerder wil ik rules direct op `main` van de bron-repo (GitLab
 | FR-11 | Elke run rapporteert op één regel de tellingen (CVE's gezien, overgeslagen, geschreven, mislukt) en een non-zero exit bij falen (P13). | US-1, US-3 |
 | FR-12 | De validator weigert een rule die ruwe `REQUEST_HEADERS` scant met een patroon dat ook op gewone browser-headers matcht (quotes/`<`/`>`-algemeenheden), zodat een rule nooit alle normale bezoekers met 403 blokkeert. | US-5 |
 | FR-13 | De validator weigert een rule die op de ruwe URI een kale quote/backtick-klasse of een extensie-deny-lijst op content-types (html, php, xml, json, js, css, txt, svg, csv, yaml) matcht; die blokkeert gewone URL's in plaats van een exploit. | US-5 |
+| FR-14 | De validator compileert het `@rx` van elke rule en weigert de rule als die matcht op gewone verzoekwaarden (sitemap, robots.txt, een pagina, een quoted query, een JSON-veld, browser user-agent en sec-ch-ua) voor een variabele die de rule target. | US-5 |
 
 ## Non-functional requirements
 

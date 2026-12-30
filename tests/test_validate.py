@@ -208,6 +208,31 @@ class TestValidate(unittest.TestCase):
         }))
         self.assertEqual(validate_tree(root), [])
 
+    def test_rule_matching_ordinary_traffic_is_an_error(self):
+        # FR-14: CVE-2018-8415 style rule blocked every quoted query value.
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10006.conf").write_text(
+            'SecRule REQUEST_URI "@rx (?:\\x22|\\x27|\\x60)" '
+            '"id:1001006,phase:2,deny,status:403,log,msg:\'CVE-2026-10006 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10006.json").write_text(json.dumps({
+            "cve": "CVE-2026-10006", "payload": "/p?cmd=1'OR'1='1", "expected_status": 403,
+            "benign_request": "/p?cmd=normal", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("ordinary traffic" in e for e in errors), errors)
+
+    def test_rule_matching_browser_ua_is_an_error(self):
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10007.conf").write_text(
+            'SecRule REQUEST_HEADERS "@rx KHTML" '
+            '"id:1001007,phase:2,deny,status:403,log,msg:\'CVE-2026-10007 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10007.json").write_text(json.dumps({
+            "cve": "CVE-2026-10007", "payload": "x", "expected_status": 403,
+            "benign_request": "y", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("ordinary traffic" in e for e in errors), errors)
+
     def test_fixture_rule_json_is_valid_when_written(self):
         from agent.contract import write_rule
 
