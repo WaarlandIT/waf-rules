@@ -42,6 +42,10 @@ De agent is een kleine Python-service met dezelfde lagen als cve-agent
   `.*\x22`, `<.*>`): dat matcht elke browser-header (sec-ch-ua) en blokkeert de
   hele site met 403. Scope de rule op de kwetsbare parameter (ARGS) of op een
   benoemde header (`REQUEST_HEADERS:X-...`).
+- False-positive-guard (FR-13): de validator weigert een kale quote/backtick-
+  klasse op de ruwe URI (matcht elke quoted querywaarde of JSON-body) en een
+  extensie-deny-lijst op content-types (`\.(xml|json)$` blokkeert sitemaps,
+  feeds en docs). Blokkeren van executables/backups blijft toegestaan.
 - Publicatie (FR-9): `git add`, `git commit` met één commit per run,
   `git push origin main` via de HTTPS-token uit de omgeving. Geen commit als
   er geen geldige rule is.
@@ -175,6 +179,7 @@ Fill in while planning (P18).
 | FR-10 | review | — | geen GitHub-push in de code (grep); aparte stap |
 | FR-11 | integration | `tests/test_cli.py` | fout -> exit 1 + `failed=N`; succes -> exit 0 |
 | FR-12 | unit | `tests/test_validate.py` | raw `REQUEST_HEADERS` met quote/bracket-ladder -> fout; benoemde header (REQUEST_HEADERS:X-) -> toegestaan |
+| FR-13 | unit | `tests/test_validate.py` | kale quote-klasse of content-extensie-deny-lijst op de raw URI -> fout; .exe/.sh/.bak-lijst -> toegestaan |
 | NFR-1 | integration | `tests/test_nvd.py`, `tests/test_llm.py` | fout -> non-zero + melding |
 | NFR-2 | review | — | `grep` op secrets in CI; `.env` ignored |
 | NFR-3 | integration | `./scripts/check.sh` | twee keer groen zonder netwerk |

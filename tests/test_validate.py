@@ -170,6 +170,44 @@ class TestValidate(unittest.TestCase):
         }))
         self.assertEqual(validate_tree(root), [])
 
+    def test_bare_quote_class_on_raw_uri_is_an_error(self):
+        # FR-13: this shape (CVE-2018-8415) blocks any quoted query value.
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10003.conf").write_text(
+            'SecRule REQUEST_URI "@rx (?:\\x22|\\x27|\\x5c|\\x60|\\x00|\\x1a)" '
+            '"id:1001003,phase:2,deny,status:403,log,msg:\'CVE-2026-10003 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10003.json").write_text(json.dumps({
+            "cve": "CVE-2026-10003", "payload": "/p?cmd=1'OR'1='1", "expected_status": 403,
+            "benign_request": "/p?cmd=normal", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("quote/backtick" in e for e in errors), errors)
+
+    def test_content_extension_deny_list_on_uri_is_an_error(self):
+        # FR-13: \.(xml|json)$ rejects sitemaps, feeds and API docs.
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10004.conf").write_text(
+            'SecRule REQUEST_URI "@rx \\.(xml|json)$" '
+            '"id:1001004,phase:2,deny,status:403,log,msg:\'CVE-2026-10004 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10004.json").write_text(json.dumps({
+            "cve": "CVE-2026-10004", "payload": "/a.xml", "expected_status": 403,
+            "benign_request": "/index.php", "rationale": "x",
+        }))
+        errors = validate_tree(root)
+        self.assertTrue(any("extension deny-list" in e for e in errors), errors)
+
+    def test_dangerous_extension_deny_list_is_allowed(self):
+        # Blocking .exe/.sh/.bak is normal hardening and stays allowed.
+        root = self.tree()
+        (root / "rules" / "CVE-2026-10005.conf").write_text(
+            'SecRule REQUEST_URI "@rx \\.(exe|dll|sh|cmd|bak)$" '
+            '"id:1001005,phase:2,deny,status:403,log,msg:\'CVE-2026-10005 x\',severity:CRITICAL"\n')
+        (root / "tests" / "CVE-2026-10005.json").write_text(json.dumps({
+            "cve": "CVE-2026-10005", "payload": "/evil.exe", "expected_status": 403,
+            "benign_request": "/index.php", "rationale": "x",
+        }))
+        self.assertEqual(validate_tree(root), [])
+
     def test_fixture_rule_json_is_valid_when_written(self):
         from agent.contract import write_rule
 

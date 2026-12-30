@@ -49,3 +49,5 @@ Tick `[x]` only when the test ran and passed.
 - [ ] Constitution check in `plan.md` still holds (P18)
 - [ ] Spec, plan and code agree — if the spec was wrong, it was corrected first (P1)
 - [ ] Committed with the feature id, e.g. `feat(001-rule-agent): ...`
+- [x] T026 [P] Write `tests/test_validate.py` cases for FR-13: kale quote-klasse en content-extensie-lijst op de raw URI -> fout; .exe/.sh/.bak -> ok
+- [x] T027 [P] Implement the FR-13 guard in `agent/validate.py` and drop the 17 rules that matched these shapes

@@ -106,6 +106,7 @@ def _modsec_syntax_checks(cve_id: str, target: str, operator: str) -> list[str]:
             f"rules/{cve_id}.conf: '%' in the SecRule operator is a ModSecurity "
             f"macro prefix; write it as \\x25")
     errors.extend(_raw_header_false_positive(cve_id, target, operator))
+    errors.extend(_uri_false_positive(cve_id, target, operator))
     for part in target.split("|"):
         if not part:
             errors.append(f"rules/{cve_id}.conf: empty variable in target list {target!r}")
@@ -151,6 +152,38 @@ def _raw_header_false_positive(cve_id: str, target: str, operator: str) -> list[
                 f"ladder pattern blocks every ordinary browser header (sec-ch-ua); "
                 f"scope the rule to the vulnerable parameter or a named header "
                 f"(REQUEST_HEADERS:X-...)"]
+    return []
+
+
+def _uri_false_positive(cve_id: str, target: str, operator: str) -> list[str]:
+    """FR-13: two shapes that block ordinary visitors instead of an exploit.
+
+    1. A bare quote/backtick character class matched against the raw URI:
+       any JSON or quoted query value (or a browser hint header) matches it.
+    2. An extension deny-list (``\\.(php|xml|json)$``): it rejects whole
+       classes of legitimate URLs (sitemaps, feeds, API docs, the site itself).
+    """
+    parts = [p.lstrip("!") for p in target.split("|")]
+    raw_uri = any(p in ("REQUEST_URI", "REQUEST_FILENAME", "REQUEST_BASENAME")
+                  for p in parts)
+    if raw_uri and re.search(
+            r"\(\?:\\x22\|\\x27\|\\x5c\|\\x60\|\\x00\\|\\x1a\)", operator):
+        return [f"rules/{cve_id}.conf: a bare quote/backtick character class on "
+                f"the raw URI blocks every quoted query value or JSON body; "
+                f"scope the rule to the vulnerable parameter (ARGS)"]
+    if raw_uri and re.search(r"\\\.\([a-z0-9|]+(?:\\\.\w+)?\)\$", operator):
+        m = re.search(r"\\\.\(([a-z0-9|]+(?:\\\.\w+)?)\)\$", operator)
+        exts = set((m.group(1) if m else "").split("|"))
+        # Blocking server-executable or backup extensions is a normal hardening
+        # measure; blocking content/service types breaks ordinary URLs.
+        content = {"html", "htm", "html5", "xml", "xml5", "json", "js", "css",
+                   "txt", "svg", "csv", "yaml", "yml", "npy", "npz", "php",
+                   "jsp", "jspx", "jspa", "scala", "java"}
+        bad = exts & content
+        if bad:
+            return [f"rules/{cve_id}.conf: extension deny-list {m.group(0)} on the "
+                    f"raw URI rejects legitimate URLs ({', '.join(sorted(bad))}); "
+                    f"match the exploit instead of the content type"]
     return []
 
 
